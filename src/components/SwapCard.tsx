@@ -26,6 +26,8 @@ import {
   tokenLabel,
   NATIVE_TOKEN_KEY,
   WRAPPED_NATIVE_ADDRESS,
+  assertAmmoraWriteAllowed,
+  assertAmmoraStaticTarget,
 } from "@/lib/ammora";
 import {
   GIWA_CHAIN_ID,
@@ -465,7 +467,16 @@ export function SwapCard({
         });
         return;
       }
+      await assertAmmoraWriteAllowed();
       if (!prepared || !quote) return;
+      assertAmmoraStaticTarget(
+        prepared.transaction.to,
+        "transaction target",
+        selectedPoolAddress && isAddress(selectedPoolAddress) ? [selectedPoolAddress] : [],
+      );
+      for (const requirement of prepared.approvalRequirements) {
+        assertAmmoraStaticTarget(requirement.spender, "approval spender");
+      }
       if (inputIsNative && model === "almm") {
         const wrapHash = await walletClient.writeContract({
           account,

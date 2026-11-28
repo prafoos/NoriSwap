@@ -43,6 +43,8 @@ import {
   shortAddress,
   tokenLabel,
   WRAPPED_NATIVE_ADDRESS,
+  assertAmmoraWriteAllowed,
+  assertAmmoraStaticTarget,
   type AmmoraPoolOption,
 } from "@/lib/ammora";
 import { erc20Abi, TAMM_ADDRESS, TOKEN_CONFIGS } from "@/lib/tokens";
@@ -693,8 +695,15 @@ export function LiquidityCard({ pools, almmPools, rpcPools, onConnect, onToast }
 
   async function sendTransactions(transactions: readonly AmmoraTransaction[]) {
     if (!account || !walletClient) throw new Error("Connect a wallet to continue.");
+    await assertAmmoraWriteAllowed();
     const receipts = [];
+    const knownPoolAddresses = [
+      ...pools.map((pool) => pool.poolAddress),
+      ...almmPools.map((pool) => pool.poolAddress),
+      ...rpcPools.map((pool) => pool.poolAddress),
+    ];
     for (const transaction of transactions) {
+      assertAmmoraStaticTarget(transaction.to, "transaction target", knownPoolAddresses);
       const hash = await walletClient.sendTransaction({
         account,
         chain: giwaSepolia,
@@ -713,7 +722,13 @@ export function LiquidityCard({ pools, almmPools, rpcPools, onConnect, onToast }
     requirements: readonly { token: Address; spender: Address; amount: bigint; resetToZero?: boolean }[],
   ) {
     if (!account || !walletClient) throw new Error("Connect a wallet to continue.");
+    await assertAmmoraWriteAllowed();
     for (const requirement of requirements) {
+      assertAmmoraStaticTarget(requirement.spender, "approval spender", [
+        ...pools.map((pool) => pool.poolAddress),
+        ...almmPools.map((pool) => pool.poolAddress),
+        ...rpcPools.map((pool) => pool.poolAddress),
+      ]);
       const allowance = await publicClient.readContract({
         address: requirement.token,
         abi: ERC20_ABI,

@@ -14,9 +14,13 @@ import { PoolStats } from "@/components/PoolStats";
 import { SwapCard } from "@/components/SwapCard";
 import { ConnectWalletModal } from "@/components/ConnectWalletModal";
 import {
-  discoverGiwaOnchainPools,
+  discoverGiwaOnchainPoolsDetailed,
   fetchAmmoraData,
+  attestGiwaDeployment,
+  invalidateGiwaAttestation,
+  type AmmoraAttestationResult,
   type AmmoraPoolOption,
+  type AmmoraPoolDiscoveryResult,
 } from "@/lib/ammora";
 
 type Module = "swap" | "liquidity" | "faucet";
@@ -41,6 +45,13 @@ export default function Home() {
   const [indexerAttempt, setIndexerAttempt] = useState(0);
   const [walletModalOpen, setWalletModalOpen] = useState(false);
   const [toast, setToast] = useState<Toast>();
+  const [attestation, setAttestation] = useState<AmmoraAttestationResult>({
+    status: "pending",
+    retrievedAt: 0,
+    chainId: 91342,
+    reason: null,
+  });
+  const [rpcDiscovery, setRpcDiscovery] = useState<AmmoraPoolDiscoveryResult | null>(null);
 
   const notify = useCallback((
     message: string,
@@ -61,13 +72,41 @@ export default function Home() {
   }, [toast]);
 
   useEffect(() => {
+    if (chainId !== undefined && chainId !== 91342) {
+      invalidateGiwaAttestation("NoriSwap requires GIWA Sepolia.");
+      setAttestation({
+        status: "failed",
+        retrievedAt: Date.now(),
+        chainId,
+        reason: "NoriSwap requires GIWA Sepolia.",
+      });
+      return;
+    }
+    let active = true;
+    void attestGiwaDeployment().then((result) => {
+      if (active) setAttestation(result);
+    });
+    return () => {
+      active = false;
+    };
+  }, [chainId]);
+
+  useEffect(() => {
     const controller = new AbortController();
     setPoolLoading(true);
     setPoolError("");
-    void discoverGiwaOnchainPools().then((result) => {
+    void discoverGiwaOnchainPoolsDetailed().then((result) => {
       if (controller.signal.aborted) return;
-      setRpcPools(result);
+      setRpcDiscovery(result);
+      setRpcPools(result.pools);
       setPoolLoading(false);
+      if (result.status === "unavailable") {
+        setPoolError(result.reason ?? "On-chain pool discovery is unavailable.");
+      } else if (result.status === "partial") {
+        setPoolError("Pool discovery incomplete.");
+      } else if (result.coverage === "recent-only") {
+        setPoolError("");
+      }
     }).catch((error: unknown) => {
       if (controller.signal.aborted) return;
       setPoolLoading(false);
@@ -120,8 +159,20 @@ export default function Home() {
             <p className="mt-1.5 text-xs text-slate-500">Swap and provide liquidity on GIWA Sepolia.</p>
           </div>
           <div className="flex items-center gap-2 text-[10px] text-slate-600">
-            <span className={`h-1.5 w-1.5 rounded-full ${poolError ? "bg-amber-400" : poolLoading ? "animate-pulse bg-slate-500" : "bg-emerald-400"}`} />
-            {poolLoading ? "Discovering pools" : poolError ? "Using fallback data" : `${activePoolCount} active pools`}
+            <span className={`h-1.5 w-1.5 rounded-full ${["failed", "expired", "unavailable"].includes(attestation.status) ? "bg-red-400" : poolError ? "bg-amber-400" : poolLoading ? "animate-pulse bg-slate-500" : "bg-emerald-400"}`} />
+            {attestation.status === "pending"
+              ? "Verifying Ammora deployment"
+              : ["failed", "expired", "unavailable"].includes(attestation.status)
+                ? "Ammora writes disabled"
+                : poolLoading
+                  ? "Discovering pools"
+                  : rpcDiscovery?.status === "unavailable"
+                    ? "RPC discovery unavailable"
+                    : rpcDiscovery?.status === "partial"
+                      ? "RPC discovery partial"
+                      : rpcDiscovery?.status === "available"
+                        ? `${rpcDiscovery.verifiedCount} verified recent pools`
+                        : `${activePoolCount} active pools`}
             {poolError && (
               <button
                 onClick={() => setDiscoveryAttempt((attempt) => attempt + 1)}

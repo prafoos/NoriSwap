@@ -76,7 +76,15 @@ export function PoolStats({ pool }: { pool?: AmmoraAmmPoolMetrics }) {
     }).then((result) => {
       if (controller.signal.aborted) return;
       setActivity(result.activity.slice(0, 5));
-      setError(result.errors.activity ?? "");
+      if (result.availability === "stale") {
+        setError("Stale cached activity: the Ammora indexer is temporarily unavailable.");
+      } else if (result.availability === "unavailable") {
+        setError("Pool activity is temporarily unavailable.");
+      } else if (result.availability === "partial") {
+        setError("Partial pool activity data is available.");
+      } else {
+        setError(result.errors.activity ?? "");
+      }
     }).catch((caught: unknown) => {
       if (!controller.signal.aborted) {
         setError(caught instanceof Error ? caught.message : "Activity is temporarily unavailable.");

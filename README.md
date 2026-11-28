@@ -40,6 +40,28 @@ The app targets GIWA Sepolia (chain ID `91342`, RPC `https://sepolia-rpc.giwa.io
 - Wallet native ETH and ERC-20 balances are read directly from the GIWA RPC, independently of the Data API, and refreshed after successful swaps and liquidity changes. Transaction prompts and receipts remain under the wallet's control.
 - Liquidity reads manually entered pool state directly from GIWA Sepolia and can find discovered pools by token pair, including custom ERC-20 addresses, before creating DAMM or ALMM positions without waiting for the indexer. Wallet position enumeration remains indexer-backed.
 
+## Current integration status
+
+NoriSwap is at the Step 4 integration stage. The Ammora SDK remains pinned to `@ammora-protocol/sdk@0.3.9`.
+
+- RPC pool discovery uses SDK-supported, bounded, recent-only log scanning. The default application coverage is the last 100,000 blocks and is not a complete historical index.
+- The Ammora Data API is represented separately from RPC fallback data. When the upstream endpoint is unavailable, the application reports unavailable or stale protocol data rather than confirming an empty result.
+- Ammora Swap and Liquidity writes remain fail-closed while deployment attestation is blocked by `MISSING_RUNTIME_HASH`.
+- ETH/WETH wrap and unwrap operations remain independent of Ammora deployment attestation.
+- Pool discovery and read-only wallet-balance functionality remain available within their verified limits.
+- No Ammora on-chain write, smart-contract deployment, or wallet transaction execution has been verified.
+
+External limitations and resolution criteria are documented in [docs/X-APPENDICES.md](./docs/X-APPENDICES.md).
+
+## Automated tests
+
+```bash
+npm test
+npm run typecheck
+npm run lint
+npm run build
+```
+
 ## Faucet
 
 The Faucet tab adds GIWA Sepolia to a compatible wallet and links to the GIWA and Lambda256 ETH faucets and Ammora Season 2 rewards page. NoriSwap does not custody or mint official faucet assets.
