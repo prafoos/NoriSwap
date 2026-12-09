@@ -1,41 +1,62 @@
 "use client";
 
-import { useState } from "react";
-import Image from "next/image";
+import { useEffect, useRef, useState } from "react";
 import { Check, Copy, ExternalLink, LoaderCircle, LogOut, Wallet, X } from "lucide-react";
 import { useAccount, useConnect, useConnectors, useDisconnect, useSwitchChain } from "wagmi";
+import type { EIP1193Provider } from "viem";
 import { GIWA_CHAIN_ID, GIWA_EXPLORER_URL } from "@/lib/chain";
-import { getRabbyProvider } from "@/lib/web3";
+import { announcedWalletConnector, discoverEip6963Providers, getRabbyProvider, type Eip6963ProviderDetail } from "@/lib/web3";
+import { validateWalletIcon, walletErrorMessage } from "@/lib/wallet";
+import { giwaSepolia } from "@/lib/chain";
 
 type Props = {
   isOpen: boolean;
   onClose: () => void;
 };
 
-function isRabby(connector: { id: string; name: string }) {
-  return /rabby/i.test(`${connector.id} ${connector.name}`);
+function walletRows(connectors: ReturnType<typeof useConnectors>, announced: Eip6963ProviderDetail[]) {
+  const rabbyProvider = getRabbyProvider();
+  const fallback = rabbyProvider && !announced.some(detail => detail.provider === rabbyProvider)
+    ? connectors.find(connector => connector.id === "rabby")
+    : undefined;
+  return [
+    ...announced.map(detail => ({ uid: detail.info.uuid, name: detail.info.name, icon: detail.info.icon, target: announcedWalletConnector(detail) })),
+    ...(fallback ? [{ uid: fallback.uid, name: fallback.name, icon: fallback.icon, target: fallback }] : []),
+  ];
 }
 
-function walletRows(connectors: ReturnType<typeof useConnectors>) {
-  const rabbyProvider = getRabbyProvider();
-  const installed = connectors.filter((connector) => connector.id !== "rabby");
-  const foundRabby = installed.some(isRabby);
-  if (rabbyProvider && !foundRabby) {
-    const fallback = connectors.find((connector) => connector.id === "rabby");
-    if (fallback) installed.push(fallback);
+function WalletIcon({ icon }: { icon?: string }) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [icon]);
+  const validated = validateWalletIcon(icon);
+  if (!validated || failed) {
+    return (
+      <span
+        aria-hidden="true"
+        className="flex h-8 w-8 items-center justify-center rounded-md bg-white/[0.06] text-cyan-200"
+      >
+        <Wallet size={16} />
+      </span>
+    );
   }
-
-  const seenRabby = new Set<string>();
-  return installed.filter((connector) => {
-    if (!isRabby(connector)) return true;
-    if (seenRabby.size) return false;
-    seenRabby.add(connector.id);
-    return true;
-  });
+  return (
+    // Native img avoids Next.js runtime image-host validation for provider Data URIs.
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={validated.src}
+      alt=""
+      width={32}
+      height={32}
+      decoding="async"
+      referrerPolicy="no-referrer"
+      onError={() => setFailed(true)}
+      className="h-8 w-8 rounded-md object-contain"
+    />
+  );
 }
 
 export function ConnectWalletModal({ isOpen, onClose }: Props) {
-  const { address, chainId, isConnected } = useAccount();
+  const { address, chainId, isConnected, connector: activeConnector } = useAccount();
   const connectors = useConnectors();
   const { connectAsync, isPending } = useConnect();
   const { disconnectAsync, isPending: disconnecting } = useDisconnect();
@@ -43,21 +64,50 @@ export function ConnectWalletModal({ isOpen, onClose }: Props) {
   const [connectingId, setConnectingId] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [announced, setAnnounced] = useState<Eip6963ProviderDetail[]>([]);
+  const connecting = useRef(false);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    previousFocusRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    closeButtonRef.current?.focus();
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      previousFocusRef.current?.focus();
+    };
+  }, [isOpen, onClose]);
+
+  useEffect(() => {
+    if (!isOpen || typeof window === "undefined") return;
+    setAnnounced([]);
+    return discoverEip6963Providers(window, setAnnounced);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
-  const availableWallets = walletRows(connectors);
+  const availableWallets = walletRows(connectors, announced);
 
   async function connectWallet(connector: (typeof availableWallets)[number]) {
+    if (isPending || connecting.current) return;
+    connecting.current = true;
     setError("");
     setMessage("");
     setConnectingId(connector.uid);
     try {
-      await connectAsync({ connector, chainId: GIWA_CHAIN_ID });
+      await connectAsync({ connector: connector.target, chainId: GIWA_CHAIN_ID });
       onClose();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : `Could not connect ${connector.name}.`);
+      setError(walletErrorMessage(caught));
     } finally {
+      connecting.current = false;
       setConnectingId("");
     }
   }
@@ -68,8 +118,8 @@ export function ConnectWalletModal({ isOpen, onClose }: Props) {
     try {
       await navigator.clipboard.writeText(address);
       setMessage("Wallet address copied.");
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not copy the wallet address.");
+    } catch {
+      setError("Could not access the clipboard.");
     }
   }
 
@@ -80,7 +130,32 @@ export function ConnectWalletModal({ isOpen, onClose }: Props) {
       await switchChainAsync({ chainId: GIWA_CHAIN_ID });
       setMessage("Switched to GIWA Sepolia.");
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not switch to GIWA Sepolia.");
+      const code = (caught as { code?: number } | null)?.code;
+      if (code === 4902) {
+        try {
+          const provider = await activeConnector?.getProvider() as EIP1193Provider | undefined;
+          if (!provider) throw new Error("GIWA Sepolia is not registered in this wallet.");
+          await provider.request({
+            method: "wallet_addEthereumChain",
+            params: [{
+              chainId: `0x${GIWA_CHAIN_ID.toString(16)}`,
+              chainName: giwaSepolia.name,
+              nativeCurrency: giwaSepolia.nativeCurrency,
+              rpcUrls: giwaSepolia.rpcUrls.default.http,
+              blockExplorerUrls: giwaSepolia.blockExplorers
+                ? [giwaSepolia.blockExplorers.default.url]
+                : [],
+            }],
+          });
+          await switchChainAsync({ chainId: GIWA_CHAIN_ID });
+          setMessage("Added and switched to GIWA Sepolia.");
+          return;
+        } catch (fallbackError) {
+          setError(walletErrorMessage(fallbackError));
+          return;
+        }
+      }
+      setError(walletErrorMessage(caught));
     }
   }
 
@@ -91,7 +166,7 @@ export function ConnectWalletModal({ isOpen, onClose }: Props) {
       await disconnectAsync();
       setMessage("Wallet disconnected.");
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not disconnect the wallet.");
+      setError(walletErrorMessage(caught));
     }
   }
 
@@ -120,6 +195,7 @@ export function ConnectWalletModal({ isOpen, onClose }: Props) {
           <button
             type="button"
             onClick={onClose}
+            ref={closeButtonRef}
             aria-label="Close wallet dialog"
             className="inline-flex h-9 w-9 items-center justify-center rounded-md text-slate-500 hover:bg-white/[0.05] hover:text-slate-200"
           >
@@ -177,20 +253,7 @@ export function ConnectWalletModal({ isOpen, onClose }: Props) {
                 disabled={isPending}
                 className="flex min-h-[56px] w-full items-center gap-3 rounded-lg px-3 text-left hover:bg-white/[0.05] disabled:opacity-50"
               >
-                {connector.icon ? (
-                  <Image
-                    src={connector.icon}
-                    alt=""
-                    width={32}
-                    height={32}
-                    unoptimized
-                    className="h-8 w-8 rounded-md"
-                  />
-                ) : (
-                  <span className="flex h-8 w-8 items-center justify-center rounded-md bg-white/[0.06] text-cyan-200">
-                    <Wallet size={16} />
-                  </span>
-                )}
+                <WalletIcon icon={connector.icon} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-xs font-medium text-slate-200">{connector.name}</span>
                   <span className="mt-1 block text-[10px] text-emerald-300">Installed</span>

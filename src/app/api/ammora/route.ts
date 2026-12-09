@@ -5,17 +5,18 @@ import {
   type AmmoraIndexedRecord,
   type AmmoraPoolMetrics,
 } from "@ammora-protocol/sdk";
-import { isAddress, type Address } from "viem";
+import type { Address } from "viem";
 import type { AmmoraDataResponse, AmmoraIndexedALMMPosition } from "@/lib/ammora";
 import {
   DEFAULT_AMMORA_CACHE_POLICY,
   readBoundedCache,
   writeBoundedCache,
+  retryAfterDelayMs,
   type CacheEntry,
 } from "@/lib/availability";
 import { TAMM_ADDRESS, WRAPPED_NATIVE_ADDRESS } from "@/lib/tokens";
+import { AMMORA_DATA_ORIGIN, fetchAmmoraResponse, parseAmmoraQuery, parseAmmoraUpstreamJson, readLimitedAmmoraBody } from "@/lib/ammoraApiSecurity";
 
-const DATA_API_URL = "https://ammora-giwa-sepolia-data.fly.dev";
 const REQUEST_TIMEOUT_MS = 4_000;
 const OVERALL_TIMEOUT_MS = 12_000;
 const MAX_ATTEMPTS = 2;
@@ -25,11 +26,18 @@ type JsonResponse = {
   ok: boolean;
   status: number;
   statusText: string;
+  headers: Headers;
   json(): Promise<unknown>;
   text(): Promise<string>;
 };
 
 const cache = new Map<string, CacheEntry<AmmoraDataResponse>>();
+const inFlight = new Map<string, Promise<Response>>();
+const MAX_CONCURRENT_LOADS = 4;
+const MAX_LOAD_BURST = 20;
+let loadTokens = MAX_LOAD_BURST;
+let refillTime = Date.now();
+let upstreamRetryAt = 0;
 
 function delay(attempt: number): Promise<void> {
   const base = 200 * (2 ** attempt);
@@ -50,17 +58,14 @@ async function fetchWithTimeout(input: string, init?: RequestInit): Promise<Json
   }, REQUEST_TIMEOUT_MS);
 
   try {
-    const response = await fetch(input, {
-      ...init,
-      cache: "no-store",
-      signal: controller.signal,
-    });
-    const body = await response.text();
+    const response = await fetchAmmoraResponse(input, { ...init, signal: controller.signal });
+    const body = await readLimitedAmmoraBody(response);
     return {
       ok: response.ok,
       status: response.status,
       statusText: response.statusText,
-      json: async () => JSON.parse(body) as unknown,
+      headers: response.headers,
+      json: async () => parseAmmoraUpstreamJson(input, body, response.ok),
       text: async () => body,
     };
   } catch (error) {
@@ -78,8 +83,20 @@ async function retriedFetch(input: string, init?: RequestInit): Promise<JsonResp
     try {
       const response = await fetchWithTimeout(input, init);
       if (response.status === 429 || response.status >= 500) {
+        const retryAfter = response.headers.get("retry-after");
+        const waitMs = retryAfter !== null && /^\d+(\.\d+)?$/.test(retryAfter)
+          ? Number(retryAfter) * 1_000
+          : retryAfter !== null ? Date.parse(retryAfter) - Date.now() : NaN;
+        if (response.status === 429) {
+          upstreamRetryAt = Math.max(upstreamRetryAt, Date.now() + (Number.isFinite(waitMs) ? Math.max(0, waitMs) : 5_000));
+          return response;
+        }
+        if (waitMs > 2_000) {
+          upstreamRetryAt = Math.max(upstreamRetryAt, Date.now() + waitMs);
+          return response;
+        }
         if (attempt + 1 < MAX_ATTEMPTS) {
-          await delay(attempt);
+          await new Promise((resolve) => setTimeout(resolve, Number.isFinite(waitMs) ? Math.max(0, waitMs) : retryAfterDelayMs(null, attempt)));
           continue;
         }
       }
@@ -96,13 +113,13 @@ async function retriedFetch(input: string, init?: RequestInit): Promise<JsonResp
   throw new Error("Ammora Data API request failed.");
 }
 
-const dataClient = new AmmoraDataApiClient(DATA_API_URL, retriedFetch);
+const dataClient = new AmmoraDataApiClient(AMMORA_DATA_ORIGIN, retriedFetch);
 
 function errorCategory(error: unknown): "timeout" | "rpc" | "upstream" | "invalid" | "cancelled" {
   const message = error instanceof Error ? error.message : "";
   if (/cancel/i.test(message)) return "cancelled";
   if (/tim(e|ed)out/i.test(message) || /timeout/i.test(message)) return "timeout";
-  const status = (error as { status?: unknown }).status;
+  const status = (error as { status?: unknown } | null)?.status;
   if (typeof status === "number" && status >= 400 && status < 500) return "invalid";
   if (typeof status === "number") return "upstream";
   return "upstream";
@@ -153,45 +170,57 @@ function emptyResponse(
   };
 }
 
-function jsonResponse(data: AmmoraDataResponse, status = 200): Response {
+function jsonResponse(data: AmmoraDataResponse, status = 200, retryAfter?: number): Response {
   return new Response(
     JSON.stringify(data, (_key, value: unknown) =>
       typeof value === "bigint" ? value.toString() : value,
     ),
-    { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } },
+    { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store",
+      ...(retryAfter === undefined ? {} : { "retry-after": String(retryAfter) }) } },
   );
 }
 
 export async function GET(request: Request): Promise<Response> {
-  const url = new URL(request.url);
-  const scope = url.searchParams.get("scope") ?? "all";
-  const ownerValue = url.searchParams.get("owner");
-  const poolValue = url.searchParams.get("pool");
-
-  if (!["all", "positions", "activity"].includes(scope)) {
-    return jsonResponse(emptyResponse({ request: "Unsupported Ammora data request scope." }, "invalid"), 400);
+  const query = parseAmmoraQuery(new URL(request.url));
+  if (!query || request.body !== null || request.headers.has("transfer-encoding") ||
+      Number(request.headers.get("content-length")) !== 0) {
+    return jsonResponse(emptyResponse({ request: "Invalid Ammora data request." }, "invalid"), 400);
   }
-  if (ownerValue && !isAddress(ownerValue)) {
-    return jsonResponse(emptyResponse({ request: "The owner address is invalid." }, "invalid"), 400);
-  }
-  if (poolValue && !isAddress(poolValue)) {
-    return jsonResponse(emptyResponse({ request: "The pool address is invalid." }, "invalid"), 400);
-  }
-  if (scope === "positions" && !ownerValue) {
-    return jsonResponse(emptyResponse({ request: "An owner address is required for position discovery." }, "invalid"), 400);
-  }
-  if (scope === "activity" && !poolValue) {
-    return jsonResponse(emptyResponse({ request: "A pool address is required for activity discovery." }, "invalid"), 400);
-  }
-
+  const { scope, ownerValue, poolValue } = query;
   const cacheKey = `${scope}:${ownerValue?.toLowerCase() ?? "public"}:${poolValue?.toLowerCase() ?? "none"}`;
   const now = Date.now();
   const cached = readBoundedCache(cache, cacheKey, now, DEFAULT_AMMORA_CACHE_POLICY);
+  if (cached && !cached.stale) return jsonResponse(cached.value);
+  const existing = inFlight.get(cacheKey);
+  if (existing) return (await existing).clone();
 
+  // Per-process limits avoid trusting caller-controlled forwarded address headers.
+  loadTokens = Math.min(MAX_LOAD_BURST, loadTokens + Math.max(0, now - refillTime) / 3_000);
+  refillTime = now;
+  if (now < upstreamRetryAt || loadTokens < 1 || inFlight.size >= MAX_CONCURRENT_LOADS) {
+    if (cached) return jsonResponse({ ...cached.value, availability: "stale", stale: true });
+    const retryAfter = Math.max(3, Math.ceil((upstreamRetryAt - now) / 1_000));
+    return jsonResponse(emptyResponse({ request: "Ammora data is temporarily busy." }), 429, retryAfter);
+  }
+  loadTokens--;
+  const pending = loadAmmoraData(query, cacheKey, cached).finally(() => inFlight.delete(cacheKey));
+  inFlight.set(cacheKey, pending);
+  return (await pending).clone();
+}
+
+export function HEAD(): Response {
+  return new Response(null, { status: 200, headers: {
+    "content-type": "application/json; charset=utf-8",
+    "cache-control": "no-store",
+  } });
+}
+
+async function loadAmmoraData(
+  { scope, ownerValue, poolValue }: NonNullable<ReturnType<typeof parseAmmoraQuery>>,
+  cacheKey: string,
+  cached: { value: AmmoraDataResponse; stale: boolean } | null,
+): Promise<Response> {
   const deadlineController = new AbortController();
-  const parent = request.signal;
-  const abortFromParent = () => deadlineController.abort(parent.reason);
-  parent?.addEventListener("abort", abortFromParent, { once: true });
   const deadline = setTimeout(() => deadlineController.abort(), OVERALL_TIMEOUT_MS);
 
   try {
@@ -306,7 +335,7 @@ export async function GET(request: Request): Promise<Response> {
     };
 
     if (availability === "available" || availability === "empty" || availability === "partial") {
-      writeBoundedCache(cache, cacheKey, response, now, DEFAULT_AMMORA_CACHE_POLICY);
+      writeBoundedCache(cache, cacheKey, response, Date.now(), DEFAULT_AMMORA_CACHE_POLICY);
     } else if (cached) {
       return jsonResponse({ ...cached.value, availability: "stale", stale: true });
     }
@@ -316,6 +345,5 @@ export async function GET(request: Request): Promise<Response> {
     return jsonResponse(emptyResponse({ request: safeError(error) }, "unavailable"));
   } finally {
     clearTimeout(deadline);
-    parent?.removeEventListener("abort", abortFromParent);
   }
 }

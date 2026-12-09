@@ -85,7 +85,7 @@ export function computeDiscoveryWindow(
   latestBlock: bigint,
   checkpoint: bigint | null,
   deploymentStartBlock: bigint,
-  windowBlocks = 100_000n,
+  windowBlocks = 500_000n,
 ): { fromBlock: bigint; incremental: boolean } {
   if (checkpoint !== null) {
     return { fromBlock: checkpoint > deploymentStartBlock ? checkpoint : deploymentStartBlock, incremental: true };
@@ -147,5 +147,108 @@ export function isAttestationUsable(
     status === "verified" &&
     now - retrievedAt >= 0 &&
     now - retrievedAt < validityMs
+  );
+}
+
+export function normalizeNativeRouteAsset(
+  address: string,
+  nativeTokenKey: string,
+  wethAddress: string,
+): string {
+  return address === nativeTokenKey ? wethAddress : address;
+}
+
+export function normalizeRoutePair(
+  inputAddress: string,
+  outputAddress: string,
+  nativeTokenKey: string,
+  wethAddress: string,
+): { tokenIn: string; tokenOut: string } {
+  return {
+    tokenIn: normalizeNativeRouteAsset(inputAddress, nativeTokenKey, wethAddress),
+    tokenOut: normalizeNativeRouteAsset(outputAddress, nativeTokenKey, wethAddress),
+  };
+}
+
+export function isQuoteExpired(expiresAtMs: number, nowMs = Date.now(), clockSkewMs = 0): boolean {
+  return !Number.isFinite(expiresAtMs) || nowMs + clockSkewMs >= expiresAtMs;
+}
+
+/** Bounded backoff for an upstream rate limit; malformed values fall back safely. */
+export function retryAfterDelayMs(
+  retryAfter: string | null,
+  attempt: number,
+  nowMs = Date.now(),
+): number {
+  if (retryAfter) {
+    const seconds = Number(retryAfter);
+    if (Number.isFinite(seconds) && seconds >= 0) return Math.min(seconds * 1_000, 5_000);
+    const retryAt = Date.parse(retryAfter);
+    if (!Number.isNaN(retryAt)) return Math.min(Math.max(0, retryAt - nowMs), 5_000);
+  }
+  return Math.min(200 * (2 ** attempt), 5_000);
+}
+
+export function isStaleQuoteResponse(
+  requestGeneration: number,
+  responseGeneration: number,
+  responseChainId: number,
+  expectedChainId: number,
+): boolean {
+  return (
+    requestGeneration !== responseGeneration ||
+    responseChainId !== expectedChainId
+  );
+}
+
+export function validateExactApproval(
+  token: string,
+  spender: string,
+  amount: bigint,
+  allowedToken: string,
+  allowedSpender: string,
+): boolean {
+  return (
+    amount >= 0n &&
+    token.toLowerCase() === allowedToken.toLowerCase() &&
+    spender.toLowerCase() === allowedSpender.toLowerCase()
+  );
+}
+
+export function createSwapSubmissionKey(
+  account: string,
+  chainId: number,
+  tokenIn: string,
+  tokenOut: string,
+  amountIn: bigint,
+  quoteBlockNumber: bigint,
+  routeId: string,
+): string {
+  return [
+    account.toLowerCase(),
+    String(chainId),
+    tokenIn.toLowerCase(),
+    tokenOut.toLowerCase(),
+    amountIn.toString(),
+    quoteBlockNumber.toString(),
+    routeId.toLowerCase(),
+  ].join(":");
+}
+
+export function isGenerationMatch(
+  selectedGeneration: "legacy" | "auto-route",
+  verifiedGeneration: "legacy" | "auto-route",
+): boolean {
+  return selectedGeneration === verifiedGeneration;
+}
+
+export function validateLegacyPoolFactory(
+  actualFactory: string,
+  reviewedLegacyFactories: readonly string[],
+): boolean {
+  if (!isValidPoolAddress(actualFactory)) return false;
+  const normalized = actualFactory.toLowerCase();
+  return reviewedLegacyFactories.some((factory) =>
+    isValidPoolAddress(factory) && factory.toLowerCase() === normalized
   );
 }

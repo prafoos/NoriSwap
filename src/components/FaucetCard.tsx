@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ArrowDownToLine, ExternalLink, LoaderCircle, Wallet } from "lucide-react";
 import { useAccount, useSwitchChain } from "wagmi";
 import { GIWA_CHAIN_ID } from "@/lib/chain";
+import { walletErrorMessage } from "@/lib/wallet";
 
 type Props = {
   onConnect: () => void;
@@ -47,9 +48,7 @@ export function FaucetCard({ onConnect }: Props) {
       }
       setMessage("GIWA Sepolia is ready in your wallet.");
     } catch (error) {
-      setMessage(
-        error instanceof Error ? error.message : "Could not switch to GIWA Sepolia.",
-      );
+      setMessage(walletErrorMessage(error));
     } finally {
       setBusy(false);
     }
@@ -58,8 +57,8 @@ export function FaucetCard({ onConnect }: Props) {
   return (
     <section className="surface rounded-xl p-4 sm:p-5" aria-label="Faucet">
       <div className="mb-5">
-        <h1 className="text-[15px] font-semibold tracking-[-0.025em]">Testnet faucet</h1>
-        <p className="mt-1 text-[11px] text-slate-500">Get test assets to explore NoriSwap</p>
+        <h1 className="module-title">Testnet faucet</h1>
+        <p className="module-description mt-1">Get test assets to explore NoriSwap</p>
       </div>
       <div className="rounded-lg border border-white/[0.07] bg-[#0c1016] p-3.5">
         <div className="mb-3 flex items-center gap-2 text-xs font-medium text-slate-200">
@@ -71,7 +70,7 @@ export function FaucetCard({ onConnect }: Props) {
           <span className="text-slate-500">Native token</span><span className="mono text-right text-slate-300">ETH</span>
           <span className="text-slate-500">RPC</span><span className="mono truncate text-right text-slate-400">sepolia-rpc.giwa.io</span>
         </div>
-        <button onClick={addNetwork} disabled={busy || isPending} className="secondary-button mt-4">
+        <button onClick={addNetwork} disabled={busy || isPending} className="primary-button mt-4">
           {busy || isPending ? <LoaderCircle size={14} className="animate-spin" /> : <ArrowDownToLine size={14} />}
           Switch to GIWA Sepolia
         </button>

@@ -1,25 +1,36 @@
 import {
   AmmoraSwapClient,
-  AmmoraDeploymentAttestationError,
-  attestAmmoraDeployment,
-  createAmmoraDeploymentSource,
+  AmmoraRouteClient,
   discoverAmmoraPools,
   giwaSepoliaAutoRoute,
   giwaSepoliaAutoRouteDeployment,
   giwaSepoliaAutoRouteDeploymentCatalog,
   giwaSepoliaAutoRoutePoolProfiles,
+  giwaSepoliaAutoRouteCatalog,
+  resolveAmmoraFinalizedHead,
+  verifyAmmoraDeploymentRuntime,
+  giwaSepoliaPermissionless,
   type AmmoraAmmPoolMetrics,
   type AmmoraAmmUserPosition,
   type AmmoraIndexedRecord,
   type AmmoraPoolMetrics,
   type AmmoraSwapModel,
+  type AmmoraRouteQuote,
 } from "@ammora-protocol/sdk";
 import { getAddress, type Address, type PublicClient } from "viem";
+import runtimePinsGiwa from "./runtime-pins.giwa.json";
 import { GIWA_CHAIN_ID } from "./chain";
 import { publicClient } from "./web3";
 import { TAMM_ADDRESS, WRAPPED_NATIVE_ADDRESS } from "./tokens";
 
-export { NATIVE_TOKEN_KEY, TAMM_ADDRESS, WRAPPED_NATIVE_ADDRESS } from "./tokens";
+export {
+  AMMORA_NATIVE_TOKEN,
+} from "@ammora-protocol/sdk";
+export {
+  NATIVE_TOKEN_KEY,
+  TAMM_ADDRESS,
+  WRAPPED_NATIVE_ADDRESS,
+} from "./tokens";
 
 export type AmmoraPoolOption = Pick<
   AmmoraAmmPoolMetrics,
@@ -61,7 +72,7 @@ const poolDiscoveryKnownPools = new Map<string, AmmoraPoolOption>();
 export type AmmoraPoolDiscoveryResult = {
   pools: AmmoraPoolOption[];
   status: "available" | "partial" | "unavailable";
-  coverage: "recent-only";
+  coverage: "recent-only" | "historical";
   fromBlock: string;
   toBlock: string | null;
   retrievedAt: string;
@@ -80,6 +91,8 @@ export type AmmoraAttestationResult = {
 
 let attestationResult: AmmoraAttestationResult | null = null;
 let attestationPromise: Promise<AmmoraAttestationResult> | null = null;
+let legacyAttestationResult: AmmoraAttestationResult | null = null;
+let legacyAttestationPromise: Promise<AmmoraAttestationResult> | null = null;
 const ATTESTATION_VALIDITY_MS = 10 * 60_000;
 
 export async function attestGiwaDeployment(): Promise<AmmoraAttestationResult> {
@@ -129,12 +142,45 @@ export async function attestGiwaDeployment(): Promise<AmmoraAttestationResult> {
         };
         return attestationResult;
       }
-      const source = createAmmoraDeploymentSource([giwaSepoliaAutoRouteDeployment]);
-      await attestAmmoraDeployment({
-        source,
-        chainId: GIWA_CHAIN_ID,
-        providers: [{ id: "giwa-primary", client: publicClient }],
-      });
+      const pinRoot = runtimePinsGiwa as {
+        schemaVersion: unknown;
+        chainId: unknown;
+        deployments?: Record<string, {
+          slot?: unknown;
+          sourceCommit?: unknown;
+          runtimeCodeHashes?: Record<string, unknown>;
+        }>;
+      };
+      const pinProfile = pinRoot.deployments?.["auto-route"];
+      if (
+        pinRoot.schemaVersion !== 1 ||
+        pinRoot.chainId !== String(GIWA_CHAIN_ID) ||
+        pinProfile?.slot !== giwaSepoliaAutoRouteDeployment.slot ||
+        pinProfile.sourceCommit !== giwaSepoliaAutoRouteDeployment.sourceCommit
+      ) {
+        throw new Error("The official runtime-pin snapshot does not match the selected GIWA deployment.");
+      }
+      const runtimeCodeHashes: Record<string, `0x${string}`> = {};
+      for (const [address, hash] of Object.entries(pinProfile.runtimeCodeHashes ?? {})) {
+        if (
+          !/^0x[0-9a-fA-F]{40}$/.test(address) ||
+          typeof hash !== "string" ||
+          !/^0x[0-9a-fA-F]{64}$/.test(hash)
+        ) {
+          throw new Error("The official runtime-pin snapshot contains malformed evidence.");
+        }
+        runtimeCodeHashes[address.toLowerCase()] = hash as `0x${string}`;
+      }
+      const verificationBlock = await resolveAmmoraFinalizedHead(
+        [publicClient],
+        giwaSepoliaAutoRoute.finality,
+      );
+      await verifyAmmoraDeploymentRuntime(
+        publicClient,
+        giwaSepoliaAutoRouteDeployment,
+        verificationBlock,
+        runtimeCodeHashes,
+      );
       attestationResult = {
         status: "verified",
         retrievedAt: Date.now(),
@@ -142,11 +188,9 @@ export async function attestGiwaDeployment(): Promise<AmmoraAttestationResult> {
         reason: null,
       };
     } catch (error) {
-      const reason = error instanceof AmmoraDeploymentAttestationError
-        ? error.evidence.failure.reason
-        : error instanceof Error
-          ? "Deployment attestation could not be completed."
-          : "Deployment attestation is unavailable.";
+      const reason = error instanceof Error
+        ? error.message
+        : "Deployment attestation is unavailable.";
       attestationResult = {
         status: "failed",
         retrievedAt: Date.now(),
@@ -163,9 +207,122 @@ export async function attestGiwaDeployment(): Promise<AmmoraAttestationResult> {
   }
 }
 
+export async function attestGiwaLegacyDeployment(): Promise<AmmoraAttestationResult> {
+  const now = Date.now();
+  if (
+    legacyAttestationResult?.status === "verified" &&
+    legacyAttestationResult.chainId === GIWA_CHAIN_ID &&
+    now - legacyAttestationResult.retrievedAt < ATTESTATION_VALIDITY_MS
+  ) {
+    return legacyAttestationResult;
+  }
+  if (
+    legacyAttestationResult?.status === "failed" &&
+    now - legacyAttestationResult.retrievedAt < 30_000
+  ) {
+    return legacyAttestationResult;
+  }
+  if (
+    legacyAttestationResult?.status === "verified" &&
+    legacyAttestationResult.chainId === GIWA_CHAIN_ID &&
+    now - legacyAttestationResult.retrievedAt >= ATTESTATION_VALIDITY_MS
+  ) {
+    legacyAttestationResult = {
+      status: "expired",
+      retrievedAt: now,
+      chainId: GIWA_CHAIN_ID,
+      reason: "Legacy Ammora deployment attestation expired.",
+    };
+  }
+  if (legacyAttestationPromise) return legacyAttestationPromise;
+
+  legacyAttestationPromise = (async () => {
+    legacyAttestationResult = {
+      status: "pending",
+      retrievedAt: now,
+      chainId: GIWA_CHAIN_ID,
+      reason: null,
+    };
+    try {
+      const chainId = await publicClient.getChainId();
+      if (chainId !== GIWA_CHAIN_ID) {
+        legacyAttestationResult = {
+          status: "failed",
+          retrievedAt: Date.now(),
+          chainId,
+          reason: `Legacy attestation requires GIWA Sepolia (chain ${GIWA_CHAIN_ID}).`,
+        };
+        return legacyAttestationResult;
+      }
+      const pinRoot = runtimePinsGiwa as {
+        schemaVersion: unknown;
+        chainId: unknown;
+        deployments?: Record<string, {
+          slot?: unknown;
+          sourceCommit?: unknown;
+          runtimeCodeHashes?: Record<string, unknown>;
+        }>;
+      };
+      const pinProfile = pinRoot.deployments?.legacy;
+      if (
+        pinRoot.schemaVersion !== 1 ||
+        pinRoot.chainId !== String(GIWA_CHAIN_ID) ||
+        pinProfile?.slot !== giwaSepoliaPermissionless.slot ||
+        pinProfile.sourceCommit !== giwaSepoliaPermissionless.sourceCommit
+      ) {
+        throw new Error("The official legacy runtime-pin snapshot does not match the selected permissionless deployment.");
+      }
+      const runtimeCodeHashes: Record<string, `0x${string}`> = {};
+      for (const [address, hash] of Object.entries(pinProfile.runtimeCodeHashes ?? {})) {
+        if (
+          !/^0x[0-9a-fA-F]{40}$/.test(address) ||
+          typeof hash !== "string" ||
+          !/^0x[0-9a-fA-F]{64}$/.test(hash)
+        ) {
+          throw new Error("The official legacy runtime-pin snapshot contains malformed evidence.");
+        }
+        runtimeCodeHashes[address.toLowerCase()] = hash as `0x${string}`;
+      }
+      const verificationBlock = await publicClient.getBlockNumber();
+      await verifyAmmoraDeploymentRuntime(
+        publicClient,
+        giwaSepoliaPermissionless,
+        verificationBlock,
+        runtimeCodeHashes,
+      );
+      legacyAttestationResult = {
+        status: "verified",
+        retrievedAt: Date.now(),
+        chainId: GIWA_CHAIN_ID,
+        reason: null,
+      };
+    } catch (error) {
+      legacyAttestationResult = {
+        status: "failed",
+        retrievedAt: Date.now(),
+        chainId: GIWA_CHAIN_ID,
+        reason: error instanceof Error ? error.message : "Legacy Ammora deployment attestation is unavailable.",
+      };
+    }
+    return legacyAttestationResult;
+  })();
+  try {
+    return await legacyAttestationPromise;
+  } finally {
+    legacyAttestationPromise = null;
+  }
+}
+
 export function invalidateGiwaAttestation(reason: string): void {
   attestationPromise = null;
   attestationResult = {
+    status: "failed",
+    retrievedAt: Date.now(),
+    chainId: GIWA_CHAIN_ID,
+    reason,
+  };
+  legacyAttestationPromise = null;
+  legacyAttestationResult = {
     status: "failed",
     retrievedAt: Date.now(),
     chainId: GIWA_CHAIN_ID,
@@ -266,13 +423,15 @@ export function discoverGiwaOnchainPoolsDetailed(): Promise<AmmoraPoolDiscoveryR
         : latestBlock;
       fromBlock = poolDiscoveryCheckpoint
         ? poolDiscoveryCheckpoint
-        : (latestBlock > 100_000n ? latestBlock - 100_000n : giwaSepoliaAutoRouteDeployment.startBlock);
+        : (latestBlock > 500_000n
+            ? latestBlock - 500_000n
+            : giwaSepoliaAutoRouteDeployment.startBlock);
       if (fromBlock > requestedLatest) fromBlock = requestedLatest;
     } catch (error) {
       return {
         pools: [],
         status: "unavailable",
-        coverage: "recent-only",
+        coverage: poolDiscoveryCheckpoint ? "historical" : "recent-only",
         fromBlock: giwaSepoliaAutoRouteDeployment.startBlock.toString(),
         toBlock: null,
         retrievedAt: new Date().toISOString(),
@@ -305,7 +464,7 @@ export function discoverGiwaOnchainPoolsDetailed(): Promise<AmmoraPoolDiscoveryR
       return {
         pools: [],
         status: "partial",
-        coverage: "recent-only",
+        coverage: poolDiscoveryCheckpoint ? "historical" : "recent-only",
         fromBlock: fromBlock.toString(),
         toBlock: null,
         retrievedAt: new Date().toISOString(),
@@ -360,7 +519,7 @@ export function discoverGiwaOnchainPoolsDetailed(): Promise<AmmoraPoolDiscoveryR
     return {
       pools: mergedPools,
       status: "available",
-      coverage: "recent-only",
+      coverage: poolDiscoveryCheckpoint === latestBlock ? "historical" : "recent-only",
       fromBlock: fromBlock.toString(),
       toBlock: latestBlock.toString(),
       retrievedAt: new Date().toISOString(),
@@ -395,6 +554,39 @@ export function createGiwaSwapClient(
     if (swapClients.get(chainId) === creating) swapClients.delete(chainId);
   });
   return creating;
+}
+
+export async function quoteGiwaRouteExactIn(options: {
+  pools: readonly AmmoraPoolOption[];
+  tokenIn: Address;
+  tokenOut: Address;
+  amountIn: bigint;
+  slippageBps: number;
+  payer: Address;
+}): Promise<AmmoraRouteQuote> {
+  const verificationBlock = await publicClient.getBlockNumber();
+  const route = await AmmoraRouteClient.create({
+    client: publicClient,
+    routeCatalog: giwaSepoliaAutoRouteCatalog,
+    deploymentCatalog: giwaSepoliaAutoRouteDeploymentCatalog,
+    factoryProfiles: giwaSepoliaAutoRoutePoolProfiles,
+    pools: options.pools
+      .filter((pool) => poolModel(pool) !== null)
+      .map((pool) => ({
+        model: poolModel(pool)!,
+        pool: pool.poolAddress,
+        baseToken: pool.baseToken,
+        quoteToken: pool.quoteToken,
+      })),
+    verificationBlock,
+  });
+  return route.quoteExactIn({
+    tokenIn: options.tokenIn,
+    tokenOut: options.tokenOut,
+    amountIn: options.amountIn,
+    slippageBps: options.slippageBps,
+    recipient: options.payer,
+  });
 }
 
 export function poolModel(pool: { poolType: AmmoraPoolOption["poolType"] }): AmmoraSwapModel | null {

@@ -102,7 +102,7 @@ export function PoolStats({ pool }: { pool?: AmmoraAmmPoolMetrics }) {
     <section className="surface rounded-xl p-4 sm:p-5">
       <div className="mb-4 flex items-center justify-between">
         <div>
-          <h2 className="text-[13px] font-semibold tracking-[-0.02em]">Pool activity</h2>
+          <h2 className="module-title">Pool activity</h2>
           <p className="mt-1 text-[10px] text-slate-600">Live indexer data · GIWA Sepolia</p>
         </div>
         {pool ? (
@@ -209,8 +209,8 @@ export function PoolStats({ pool }: { pool?: AmmoraAmmPoolMetrics }) {
           )}
         </>
       ) : (
-        <div className="rounded-lg border border-dashed border-white/[0.07] px-4 py-8 text-center text-[11px] text-slate-600">
-          Pool statistics appear after pool data is loaded from the Liquidity tab.
+        <div className="pool-empty text-[11px] text-slate-500">
+          Pool information is currently unavailable.
         </div>
       )}
     </section>

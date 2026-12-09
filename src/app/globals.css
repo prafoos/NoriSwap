@@ -17,9 +17,11 @@
 * { box-sizing: border-box; }
 
 html, body {
-  max-width: 100%;
-  overflow-x: hidden;
+  width: 100%;
+  min-height: 100%;
 }
+
+html { scrollbar-gutter: stable; }
 
 body {
   margin: 0;
@@ -41,6 +43,483 @@ button:focus-visible, input:focus-visible, select:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
+.app-page { width: 100%; height: 100dvh; min-height: 100dvh; display: flex; flex-direction: column; }
+
+.app-navbar,
+.app-stage {
+  width: min(960px, calc(100vw - 32px));
+  margin-inline: auto;
+}
+
+.app-navbar { flex: none; }
+
+.app-stage {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: 76px 56px minmax(0, 1fr) 30px;
+}
+
+.app-heading {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.app-heading h1 {
+  margin: 2px 0 0;
+  color: #f1f5f9;
+  font-size: 22px;
+  line-height: 1.15;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+}
+
+.app-heading p {
+  margin: 3px 0 0;
+  color: #64748b;
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.app-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #64748b;
+  font-size: 9px;
+  line-height: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.15em;
+}
+
+.pool-status {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #64748b;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.module-nav {
+  width: 100%;
+  height: 44px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
+  border: 1px solid rgba(255,255,255,.07);
+  border-radius: 10px;
+  background: #0d1117;
+  padding: 3px;
+}
+
+.module-nav button {
+  min-width: 0;
+  border-radius: 7px;
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.module-nav button.active { background: #1a2029; color: #e2e8f0; }
+
+.shared-frame {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid rgba(255,255,255,.08);
+  border-radius: 16px;
+  background: #11151c;
+  padding: 20px;
+}
+
+.module-grid {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+}
+
+.module-column { min-width: 0; min-height: 0; }
+
+.shared-frame [aria-label="Swap"],
+.shared-frame [aria-label="Faucet"],
+.shared-frame [aria-label="Pool activity"] {
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0;
+}
+
+.module-title {
+  margin: 0;
+  color: #eef2f6;
+  font-size: 15px;
+  line-height: 22.5px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+
+.module-description {
+  color: #64748b;
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.module-label {
+  color: #64748b;
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.module-amount {
+  color: #f1f5f9;
+  font-family: "DM Mono", ui-monospace, monospace;
+  font-size: 26px;
+  line-height: 1.2;
+  font-weight: 400;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+.pool-error {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid rgba(251,191,36,.12);
+  border-radius: 8px;
+  background: rgba(253,230,138,.04);
+  padding: 8px 10px;
+  color: rgba(254,240,138,.85);
+  font-size: 10px;
+  line-height: 16px;
+}
+
+.pool-error span { flex: 1; min-width: 0; }
+.pool-error button { flex-shrink: 0; color: #fef3c7; font-weight: 600; }
+
+.app-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 2px;
+  color: #475569;
+  font-size: 10px;
+}
+
+.app-footer a { display: inline-flex; align-items: center; gap: 3px; }
+
+.staking-layout {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 12px 20px;
+}
+
+.stake-entry,
+.stake-summary { min-width: 0; min-height: 0; }
+
+.stake-entry {
+  display: flex;
+  flex-direction: column;
+  padding-right: 20px;
+  border-right: 1px solid rgba(255,255,255,.07);
+}
+
+.stake-entry h2,
+.stake-position h2,
+.stake-rewards h2,
+.pending-withdrawals h2 {
+  margin: 0;
+}
+
+.stake-mode-tabs {
+  margin-top: 8px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px;
+  border: 1px solid rgba(255,255,255,.07);
+  border-radius: 9px;
+  background: #0d1117;
+  padding: 3px;
+}
+
+.stake-mode-tabs button {
+  min-height: 34px;
+  border-radius: 6px;
+  color: #94a3b8;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.stake-mode-tabs button[aria-pressed="true"] { background: #1a2029; color: #f1f5f9; }
+
+.stake-amount-field {
+  margin-top: 8px;
+  border: 1px solid rgba(255,255,255,.08);
+  border-radius: 12px;
+  background: #0c1016;
+  padding: 10px 12px;
+}
+
+.stake-amount-field > div:first-child {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.stake-amount-entry { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.stake-amount-entry input { width: 100%; min-width: 0; background: transparent; outline: none; }
+.stake-amount-entry input::placeholder { color: #475569; }
+.stake-amount-entry > span { flex: none; color: #e2e8f0; font-size: 12px; font-weight: 500; }
+
+.stake-percentage-controls {
+  margin-top: 8px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.stake-percentage-controls button {
+  min-height: 32px;
+  min-width: 0;
+  border: 1px solid rgba(255,255,255,.08);
+  border-radius: 8px;
+  color: #cbd5e1;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.stake-percentage-controls button:hover:not(:disabled) { background: rgba(255,255,255,.04); }
+.stake-percentage-controls button:disabled { cursor: not-allowed; opacity: .4; }
+
+.stake-error {
+  margin-top: 8px;
+  color: #fecdd3;
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.stake-entry > .primary-button { margin-top: 10px; }
+.stake-entry .security-link {
+  width: fit-content;
+  margin-top: auto;
+  padding-top: 10px;
+  color: #94a3b8;
+  font-size: 11px;
+  line-height: 16px;
+  text-decoration: underline;
+  text-decoration-color: #475569;
+  text-underline-offset: 4px;
+}
+
+.stake-summary {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+}
+
+.stake-position,
+.stake-rewards {
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid rgba(255,255,255,.07);
+  border-radius: 12px;
+  background: #0c1016;
+  padding: 12px 14px;
+}
+
+.stake-position .active-stake-label,
+.stake-rewards .claimable-label { margin-top: 5px; }
+
+.stake-position-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.stake-position-heading .dialog-close { min-width: 28px; min-height: 28px; }
+
+.stake-position .module-amount,
+.stake-rewards .module-amount {
+  display: block;
+  margin-top: 3px;
+  white-space: nowrap;
+}
+
+.stake-position .module-amount span,
+.stake-rewards .module-amount span { color: #94a3b8; font-family: Inter, sans-serif; font-size: 12px; letter-spacing: 0; }
+
+.stake-position dl {
+  margin: 8px 0 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 5px 12px;
+  border-top: 1px solid rgba(255,255,255,.06);
+  padding-top: 7px;
+}
+
+.stake-position dt { color: #64748b; font-size: 11px; line-height: 16px; }
+.stake-position dd { min-width: 0; margin: 0; color: #e2e8f0; font-size: 11px; line-height: 16px; text-align: right; }
+.stake-position dd.numeric { white-space: nowrap; }
+.stake-rewards .primary-button { margin-top: 10px; }
+
+.pending-withdrawals {
+  grid-column: 1 / -1;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid rgba(255,255,255,.07);
+  border-radius: 10px;
+  background: #0c1016;
+  padding: 10px 12px;
+}
+
+.pending-withdrawals h2 { flex: none; max-width: 100%; }
+.pending-withdrawals > p { min-width: 0; color: #94a3b8; font-size: 11px; line-height: 16px; }
+.pending-withdrawals > .pending-detail-button {
+  flex: none;
+  width: auto;
+  max-width: 100%;
+  min-height: 32px;
+  margin-inline-start: auto;
+  padding: 0 10px;
+}
+
+.shared-frame [aria-label="Faucet"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: auto auto auto;
+  align-content: start;
+  column-gap: 16px;
+}
+
+.shared-frame [aria-label="Faucet"] > div:first-child { grid-column: 1 / -1; margin-bottom: 12px; }
+.shared-frame [aria-label="Faucet"] > div:nth-child(2) { grid-column: 1; }
+.shared-frame [aria-label="Faucet"] > div:nth-child(3) { grid-column: 2; margin-top: 0; }
+.shared-frame [aria-label="Faucet"] > p { grid-column: 1 / -1; align-self: end; }
+
+.transaction-dialog,
+.staking-security-dialog,
+.withdrawals-dialog {
+  width: min(440px, calc(100vw - 32px));
+  max-width: calc(100vw - 32px);
+  max-height: min(82dvh, 640px);
+  margin: auto;
+  overflow: auto;
+  border: 1px solid rgba(255,255,255,.1);
+  border-radius: 16px;
+  background: #11151c;
+  padding: 20px;
+  color: #e2e8f0;
+  box-shadow: 0 24px 80px rgba(0,0,0,.5);
+}
+
+.transaction-dialog::backdrop,
+.staking-security-dialog::backdrop,
+.withdrawals-dialog::backdrop { background: rgba(0,0,0,.72); }
+
+.dialog-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.dialog-heading h2 { margin: 0; font-size: 15px; line-height: 22.5px; font-weight: 600; letter-spacing: -.025em; }
+.dialog-close { display: inline-grid; place-items: center; min-width: 32px; min-height: 32px; border-radius: 8px; color: #94a3b8; }
+.dialog-close:hover { background: rgba(255,255,255,.06); color: white; }
+.dialog-details { margin-top: 14px; display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 8px 12px; color: #94a3b8; font-size: 12px; line-height: 18px; }
+.dialog-details dd { min-width: 0; margin: 0; color: #e2e8f0; text-align: right; overflow-wrap: anywhere; }
+.dialog-actions { margin-top: 16px; display: flex; flex-direction: row-reverse; gap: 8px; }
+.dialog-actions button { min-height: 40px; flex: 1; }
+.transaction-dialog .dialog-actions button { min-height: 44px; }
+
+.stake-error {
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+
+.stake-error p { margin: 0; }
+.pool-empty { padding-top: 8px; }
+.shared-frame [aria-label="Pool activity"] > div:first-child { margin-bottom: 10px; }
+.shared-frame [aria-label="Pool activity"] > div:nth-child(2) { margin-bottom: 10px; }
+
+.withdrawal-request {
+  padding: 12px 0;
+  border-top: 1px solid rgba(255,255,255,.06);
+}
+
+.withdrawal-request:first-of-type { border-top: 0; padding-top: 4px; }
+.withdrawal-request-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.withdrawal-request-header p { margin: 0; font-size: 12px; line-height: 18px; }
+.withdrawal-request-header .request-state { text-align: right; }
+.withdrawals-dialog .withdrawal-request .request-state .primary-button {
+  width: auto;
+  min-height: 32px;
+  margin-top: 6px;
+  padding: 4px 12px;
+  font-size: 12px;
+}
+
+@media (max-height: 700px) and (min-width: 768px) {
+  .app-stage { grid-template-rows: 62px 48px minmax(0, 1fr) 24px; }
+  .app-heading p { display: none; }
+  .app-heading h1 { font-size: 20px; }
+  .shared-frame { padding: 12px 16px; }
+  .stake-entry { padding-right: 14px; }
+  .stake-summary { gap: 8px; }
+  .stake-position, .stake-rewards { padding: 8px 10px; }
+  .stake-position dl { margin-top: 5px; gap: 3px 8px; padding-top: 5px; }
+  .stake-position .active-stake-label, .stake-rewards .claimable-label { margin-top: 2px; }
+  .stake-rewards .primary-button { margin-top: 6px; }
+  .stake-entry .security-link { padding-top: 6px; }
+}
+
+@media (max-width: 767px) {
+  .app-navbar, .app-stage { width: calc(100vw - 24px); }
+  .app-page { height: auto; }
+  .app-stage { min-height: 0; grid-template-rows: 68px 52px auto; }
+  .app-heading { gap: 8px; }
+  .app-heading h1 { font-size: 19px; }
+  .pool-status { display: none; }
+  .shared-frame { height: auto; padding: 16px; }
+  .module-grid { height: auto; grid-template-columns: minmax(0,1fr); }
+  .module-column { min-height: auto; }
+  .shared-frame [aria-label="Swap"],
+  .shared-frame [aria-label="Faucet"],
+  .shared-frame [aria-label="Pool activity"] { height: auto; }
+  .staking-layout { height: auto; grid-template-columns: minmax(0,1fr); grid-template-rows: auto; gap: 12px; }
+  .stake-entry { padding: 0 0 12px; border-right: 0; border-bottom: 1px solid rgba(255,255,255,.07); }
+  .stake-summary { grid-template-rows: auto auto; }
+  .stake-position, .stake-rewards { padding: 14px; }
+  .pending-withdrawals { flex-wrap: wrap; }
+  .shared-frame [aria-label="Faucet"] { height: auto; grid-template-columns: minmax(0,1fr); grid-template-rows: auto; row-gap: 14px; }
+  .shared-frame [aria-label="Faucet"] > div:first-child,
+  .shared-frame [aria-label="Faucet"] > div:nth-child(2),
+  .shared-frame [aria-label="Faucet"] > div:nth-child(3),
+  .shared-frame [aria-label="Faucet"] > p { grid-column: 1; }
+  .shared-frame [aria-label="Faucet"] > div:first-child { margin-bottom: 0; }
+  .shared-frame [aria-label="Faucet"] > p { align-self: auto; }
+  .app-footer { display: none; }
+  .app-page { padding-bottom: 16px; }
+}
+
+@media (max-width: 400px) {
+  .app-navbar, .app-stage { width: calc(100vw - 16px); }
+  .shared-frame { padding: 12px; }
+  .stake-entry { padding-right: 0; }
+  .pending-withdrawals { gap: 8px; }
+}
+
 .surface {
   background: var(--surface);
   border: 1px solid var(--line);
@@ -49,12 +528,12 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 .primary-button {
   display: flex;
   width: 100%;
-  min-height: 46px;
+  min-height: 44px;
   align-items: center;
   justify-content: center;
   gap: 8px;
   border: 1px solid rgba(34, 211, 238, 0.2);
-  border-radius: 8px;
+  border-radius: 10px;
   background: #22d3ee;
   color: #071116;
   font-size: 13px;
@@ -63,6 +542,7 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 }
 .primary-button:hover:not(:disabled) { background: #67e8f9; }
 .primary-button:disabled { cursor: not-allowed; opacity: 0.45; }
+.staking-layout .primary-button:disabled { box-shadow: none; }
 
 .secondary-button {
   display: flex;
@@ -72,15 +552,90 @@ button:focus-visible, input:focus-visible, select:focus-visible {
   justify-content: center;
   gap: 7px;
   border: 1px solid rgba(34, 211, 238, 0.18);
-  border-radius: 6px;
+  border-radius: 10px;
   background: rgba(34, 211, 238, 0.08);
   color: #a5f3fc;
-  font-size: 11px;
-  font-weight: 500;
+  font-size: 13px;
+  font-weight: 600;
   transition: background 150ms ease;
 }
 .secondary-button:hover:not(:disabled) { background: rgba(34, 211, 238, 0.14); }
 .secondary-button:disabled { cursor: wait; opacity: 0.55; }
+
+/* NoriSwap's visual system: intentionally small, layered surfaces rather than a dashboard frame. */
+:root { --canvas: #060b14; --surface: rgba(16, 28, 44, .78); --line: rgba(148, 163, 184, .14); --cyan: #00e5ff; --teal: #2dd4bf; }
+body {
+  background:
+    radial-gradient(900px 520px at 12% -12%, rgba(0, 229, 255, .12), transparent 58%),
+    radial-gradient(800px 500px at 96% 22%, rgba(139, 92, 246, .12), transparent 62%),
+    #060b14;
+}
+body::before { content: ""; position: fixed; inset: 0; pointer-events: none; opacity: .32; background-image: linear-gradient(rgba(148,163,184,.045) 1px, transparent 1px), linear-gradient(90deg, rgba(148,163,184,.045) 1px, transparent 1px); background-size: 42px 42px; mask-image: linear-gradient(to bottom, black, transparent 75%); }
+.app-page { min-height: 100dvh; height: auto; padding: 0 0 20px; }
+.app-navbar, .app-stage { width: min(1060px, calc(100vw - 40px)); }
+.app-navbar { margin-top: 18px; min-height: 62px; border: 1px solid var(--line) !important; border-radius: 17px; padding: 8px 14px !important; background: rgba(10, 19, 32, .75); box-shadow: 0 12px 34px rgba(0,0,0,.18), inset 0 1px rgba(255,255,255,.04); backdrop-filter: blur(18px); }
+.app-stage { display: flex; flex: 1; min-height: 0; flex-direction: column; padding-top: 18px; }
+.module-nav { width: min(430px, 100%); height: 46px; align-self: center; padding: 4px; border-color: var(--line); border-radius: 14px; background: rgba(12, 24, 40, .84); box-shadow: 0 12px 32px rgba(0,0,0,.16); backdrop-filter: blur(14px); }
+.module-nav button { color: #94a3b8; border-radius: 10px; transition: color .2s ease, background .2s ease, box-shadow .2s ease; }
+.module-nav button.active { color: #effcff; background: linear-gradient(105deg, rgba(0,229,255,.19), rgba(45,212,191,.14) 55%, rgba(139,92,246,.16)); box-shadow: inset 0 1px rgba(255,255,255,.12), 0 4px 12px rgba(0,0,0,.16); }
+.shared-frame { width: min(640px, 100%); height: auto; min-height: 0; margin: 18px auto 0; padding: 0; border: 0; border-radius: 22px; background: transparent; }
+.shared-frame[data-module="stake"] { width: min(1000px, 100%); }
+.shared-frame [aria-label="Swap"], .shared-frame [aria-label="Faucet"] { height: auto; border: 1px solid var(--line); border-radius: 22px; padding: 24px; background: linear-gradient(145deg, rgba(21,38,59,.88), rgba(11,22,37,.88)); box-shadow: 0 24px 70px rgba(0,0,0,.25), inset 0 1px rgba(255,255,255,.055); backdrop-filter: blur(18px); }
+.shared-frame [aria-label="Swap"] { max-width: 560px; margin: 0 auto; }
+.module-title { color: #f1f5f9; font-size: 18px; line-height: 1.25; font-weight: 650; letter-spacing: -.035em; }
+.module-description, .module-label { color: #94a3b8; }
+.module-amount { font-family: Inter, sans-serif; font-size: 30px; font-weight: 600; letter-spacing: -.055em; }
+.pool-error { max-width: 560px; margin: 12px auto 0; border-color: rgba(251,191,36,.25); border-radius: 12px; background: rgba(251,191,36,.06); color: #fde68a; }
+.app-footer { margin-top: auto; padding-top: 20px; color: #64748b; }
+.surface { background: transparent; border: 0; }
+.primary-button { min-height: 46px; border: 1px solid rgba(120,250,255,.32); border-radius: 12px; background: linear-gradient(105deg, #00cfe8, #2dd4bf); box-shadow: 0 8px 22px rgba(0,229,255,.14), inset 0 1px rgba(255,255,255,.35); color: #04232a; transition: transform .18s ease, box-shadow .18s ease, filter .18s ease; }
+.primary-button:hover:not(:disabled) { background: linear-gradient(105deg, #3aeafa, #5eead4); box-shadow: 0 12px 28px rgba(0,229,255,.24); transform: translateY(-1px); }
+.secondary-button { border-color: rgba(0,229,255,.18); border-radius: 12px; background: rgba(0,229,255,.07); color: #baf7ff; }
+.stake-error { color: #fda4af; }
+.staking-layout { height: auto; grid-template-columns: minmax(0, 1.05fr) minmax(340px, .95fr); grid-template-rows: auto auto; gap: 16px; }
+.stake-entry, .stake-summary { border: 1px solid var(--line); border-radius: 22px; background: linear-gradient(145deg, rgba(21,38,59,.88), rgba(11,22,37,.88)); box-shadow: 0 24px 70px rgba(0,0,0,.2), inset 0 1px rgba(255,255,255,.05); backdrop-filter: blur(18px); }
+.stake-entry { padding: 24px; border-right: 1px solid var(--line); }
+.stake-summary { display: block; padding: 0; overflow: hidden; }
+.stake-mode-tabs { border-color: var(--line); border-radius: 12px; background: rgba(5,12,23,.56); }
+.stake-mode-tabs button[aria-pressed="true"] { background: linear-gradient(100deg, rgba(0,229,255,.17), rgba(45,212,191,.13)); color: #eaffff; }
+.stake-amount-field, .stake-position, .stake-rewards, .pending-withdrawals { border-color: var(--line); background: rgba(5,14,27,.48); }
+.stake-amount-field { border-radius: 16px; padding: 14px; }
+.stake-percentage-controls button { border-color: var(--line); border-radius: 10px; background: rgba(255,255,255,.018); transition: background .18s ease, border-color .18s ease; }
+.stake-percentage-controls button:hover:not(:disabled) { border-color: rgba(0,229,255,.25); background: rgba(0,229,255,.07); }
+.stake-entry .security-link { color: #94a3b8; }
+.stake-position, .stake-rewards { min-height: 0; border: 0; border-radius: 0; padding: 22px 24px; background: transparent; }
+.stake-position { border-bottom: 1px solid var(--line); }
+.stake-rewards .primary-button { margin-top: 14px; }
+.pending-withdrawals { min-height: 54px; border-radius: 16px; background: rgba(12,25,42,.72); }
+.shared-frame [aria-label="Faucet"] { max-width: 600px; display: block; }
+.shared-frame [aria-label="Faucet"] > div:first-child { margin-bottom: 20px; }
+.shared-frame [aria-label="Faucet"] > div:nth-child(2) { border-color: var(--line) !important; border-radius: 16px; background: rgba(5,14,27,.5) !important; }
+.transaction-dialog, .staking-security-dialog, .withdrawals-dialog { border-color: rgba(148,163,184,.18); border-radius: 20px; background: linear-gradient(145deg, rgba(20,37,57,.98), rgba(8,18,33,.98)); box-shadow: 0 28px 100px rgba(0,0,0,.55), inset 0 1px rgba(255,255,255,.08); backdrop-filter: blur(20px); }
+.transaction-dialog::backdrop, .staking-security-dialog::backdrop, .withdrawals-dialog::backdrop { background: rgba(2,7,15,.76); backdrop-filter: blur(5px); }
+@media (max-width: 767px) {
+  html, body { overflow-x: hidden; }
+  .app-page { overflow-x: clip; }
+  .app-navbar, .app-stage { width: calc(100vw - 24px); max-width: calc(100vw - 24px); min-width: 0; }
+  .app-navbar { margin-top: 12px; flex-wrap: nowrap !important; gap: 6px; padding-inline: 10px !important; }
+  .app-navbar > a { flex: 0 1 auto; min-width: 0; max-width: 142px; gap: 8px; }
+  .wallet-controls { margin-left: auto !important; flex: 0 0 auto; gap: 6px; }
+  .wallet-controls > div { padding-inline: 9px; }
+  .wallet-connect-label { display: none; }
+  .wallet-controls > button:first-of-type { min-width: 42px; padding-inline: 11px; justify-content: center; }
+  .shared-frame, .shared-frame[data-module="stake"] { margin-top: 14px; }
+  .shared-frame [aria-label="Swap"], .shared-frame [aria-label="Faucet"], .stake-entry { padding: 18px; }
+  .shared-frame [aria-label="Swap"] .token-field { padding-inline: 14px; }
+  .shared-frame [aria-label="Swap"] select { max-width: 112px; }
+  .staking-layout { grid-template-columns: minmax(0, 1fr); }
+  .stake-summary { min-height: 0; }
+  .app-footer { display: none; }
+}
+@media (max-width: 480px) {
+  .token-field-row { align-items: flex-end; }
+  .token-field-row > .inline-flex { max-width: 58%; }
+  .token-field-row select { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; } }
 
 .skeleton {
   background: linear-gradient(90deg, #1a2029 25%, #222b36 50%, #1a2029 75%);
@@ -93,3 +648,69 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 }
 
 ::selection { background: rgba(34, 211, 238, 0.25); }
+
+/* Terminal composition */
+:root { --canvas: #050d1b; --surface: #10213a; --line: rgba(151,190,239,.18); }
+html { scrollbar-gutter: auto; }
+body { background: radial-gradient(ellipse at 14% 102%,rgba(0,199,226,.13),transparent 42%),radial-gradient(ellipse at 92% 100%,rgba(111,75,224,.14),transparent 42%),radial-gradient(ellipse at 52% -20%,rgba(44,103,173,.13),transparent 55%),#050d1b; }
+body::before { opacity: .35; background-size: 56px 56px; mask-image: linear-gradient(to bottom,transparent,black 55%,transparent); }
+body::after { content:""; position:fixed; inset:auto 0 0; height:min(26vh,15vw); pointer-events:none; background:url("/terminal-landscape.webp") center bottom / 100% 100% no-repeat; }
+.app-page { position:relative; z-index:0; min-height:100dvh; padding-bottom:20px; }
+.app-navbar,.app-stage { width:min(1500px,calc(100% - 80px)); }
+.app-navbar { position:relative; z-index:2; min-height:72px; margin-top:14px; padding:0 !important; border:0 !important; border-radius:0; background:transparent; box-shadow:none; backdrop-filter:none; }
+.app-navbar > a { flex:1 1 0; }
+.brand-copy { display:flex; flex-direction:column; font-size:18px; font-weight:700; letter-spacing:-.04em; line-height:1.2; }
+.brand-copy small { margin-top:3px; color:#8298b6; font-size:10px; font-weight:500; letter-spacing:0; white-space:nowrap; }
+.wallet-controls { flex:1 1 0; justify-content:flex-end; }
+.module-nav { flex:0 1 38%; width:38%; height:54px; border-radius:999px; align-self:auto; margin:0; }
+.module-nav button { display:flex; align-items:center; justify-content:center; gap:8px; font-size:13px; }
+.module-nav button.active { border-radius:999px; background:linear-gradient(115deg,rgba(87,68,206,.9),#49298f); box-shadow:inset 0 0 0 1px rgba(116,188,255,.17); }
+.app-stage { position:relative; z-index:1; padding-top:0; }
+.shared-frame,.shared-frame[data-module="stake"] { width:100%; max-width:none; margin:0 auto; padding:0; }
+.shared-frame[data-module="swap"] { flex:1; display:flex; align-items:center; }
+.swap-composition { width:100%; display:grid; grid-template-columns:minmax(200px,.7fr) minmax(355px,1.24fr) minmax(278px,1fr); gap:clamp(16px,1.6vw,30px); align-items:start; }
+.swap-intro { padding:16px 0; }
+.intro-eyebrow { display:flex; align-items:center; gap:9px; color:#68dcf2; font-size:11px; font-weight:700; letter-spacing:.16em; }
+.intro-eyebrow span { width:23px; height:1px; background:#22ddf2; }
+.swap-intro h1 { margin:18px 0 14px; font-size:clamp(36px,3.3vw,50px); line-height:1.13; font-weight:700; letter-spacing:-.055em; color:#f1f5ff; }
+.swap-intro h1 em { color:#31dced; font-style:normal; }
+.swap-intro > p { max-width:340px; color:#a0b2cc; font-size:14px; line-height:1.7; }
+.intro-features { display:grid; gap:17px; margin-top:30px; }
+.intro-features > div { display:flex; align-items:center; gap:13px; }
+.intro-features > div > span { width:42px; height:42px; display:grid; place-items:center; border:1px solid rgba(74,193,244,.25); border-radius:50%; box-shadow:inset 0 0 14px #13ccdb44; color:#5ddff1; background:linear-gradient(135deg,rgba(37,182,214,.13),rgba(92,82,199,.1)); }
+.intro-features p { display:grid; gap:3px; margin:0; }
+.intro-features strong { font-size:13px; color:#e5f0ff; font-weight:600; }
+.intro-features small { color:#8298b6; font-size:11px; }
+.shared-frame [aria-label="Swap"],.shared-frame [aria-label="Faucet"],.stake-entry,.stake-summary { border:1px solid rgba(121,175,234,.22); background:linear-gradient(145deg,rgba(20,40,68,.97),rgba(9,23,42,.96)); box-shadow:0 24px 70px rgba(0,0,0,.27),inset 0 1px rgba(255,255,255,.07); }
+.shared-frame [aria-label="Swap"] { width:100%; max-width:none; padding:26px; border-radius:24px; }
+.module-title { display:flex; align-items:center; gap:12px; font-size:clamp(21px,1.7vw,27px); } .module-title svg { color:#41dcf2; }
+.module-description,.module-label { color:#a0b2cc; }
+.mono,.numeric { font-family:inherit; font-variant-numeric:tabular-nums; }
+.token-field { border-color:rgba(120,165,216,.16); border-radius:15px; background:#091525; padding:17px !important; }
+.token-field:focus-within,.stake-amount-field:focus-within { border-color:rgba(34,221,242,.48); }
+.primary-button,.primary-button:hover:not(:disabled) { color:#05162b; font-size:15px; font-weight:700; border-radius:999px; border-color:rgba(138,205,255,.25); background:linear-gradient(105deg,#34f0ee,#70b6ff 48%,#a15bfa); }
+.primary-button:disabled { box-shadow:none; opacity:.64; }
+.staking-overview { display:block; height:auto; }
+.staking-overview .stake-summary { display:grid; grid-template-rows:auto auto; gap:14px; padding:0; overflow:visible; border:0; background:none; box-shadow:none; backdrop-filter:none; }
+.staking-overview .stake-position,.staking-overview .stake-rewards { border:1px solid rgba(121,175,234,.22); border-radius:20px; background:linear-gradient(145deg,rgba(20,40,68,.96),rgba(9,23,42,.96)); box-shadow:0 18px 55px rgba(0,0,0,.2),inset 0 1px rgba(255,255,255,.06); }
+.staking-overview .stake-position dl { margin-top:16px; padding-top:14px; gap:10px; }
+.staking-overview .module-amount { margin-top:8px; }
+.staking-layout [hidden] { display:none !important; }
+.shared-frame[data-module="stake"],.shared-frame[data-module="faucet"] { width:min(980px,100%); margin:clamp(24px,5vh,54px) auto 0; }
+.shared-frame [aria-label="Faucet"] { width:min(600px,100%); margin:0 auto; }
+.app-footer { width:100%; padding-top:18px; }
+.shared-frame .surface,.staking-layout .stake-entry,.staking-layout .stake-position,.staking-layout .stake-rewards,dialog.transaction-dialog { border:1px solid transparent; background:linear-gradient(133deg,#193959,#10233e 42%,#18223e 88%,#313064) padding-box,linear-gradient(130deg,#98ffff,#468ce1 22%,#455b90 54%,#24dce7 79%,#a074fa) border-box; box-shadow:inset 2px 2px 14px #46caff22,inset -2px -2px 16px #9d62f722,0 12px 40px #0005; }
+.staking-layout .stake-summary { display:grid; gap:14px; grid-template-rows:auto auto; border:0; background:none; box-shadow:none; }
+.staking-layout .stake-position,.staking-layout .stake-rewards { border-radius:22px; }
+.token-field-row > div { border-radius:999px; background:linear-gradient(160deg,#203b61,#0d2036); }
+.token-field-row select { max-width:100%; }
+.token-field-row .token-medallion { display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:linear-gradient(135deg,#39e8ed,#5184ff);font-weight:700;color:#06152c; }
+button[aria-label="Reverse token pair"] { border-radius:50%;width:38px;height:38px;color:#40e3f1;background:#10253a;border-color:#3785a4; }
+.shared-frame[data-module="swap"] { padding-bottom:clamp(16px,9vh,110px); }
+.app-navbar img { width:46px;height:46px; }
+.app-navbar .wallet-controls > * { border-radius:999px; }
+.app-footer { position:relative; }
+@media (max-width:1100px) { .app-navbar,.app-stage { width:calc(100% - 40px); } .swap-composition { grid-template-columns:minmax(180px,.8fr) minmax(340px,1.2fr) minmax(240px,.9fr); gap:20px; } .swap-intro h1 { font-size:36px; } .staking-overview .stake-position,.staking-overview .stake-rewards { padding:16px; } }
+@media (max-width:850px) { .app-navbar { flex-wrap:wrap !important; gap:12px; } .app-navbar > a { flex:1; } .wallet-controls { flex:0 0 auto; } .module-nav { order:3; flex:1 0 100%; width:100%; } .swap-composition { grid-template-columns:minmax(0,1fr); gap:16px; } .swap-intro { padding:20px 2px 0; } .swap-intro h1 { font-size:36px; } .intro-features { grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin-top:18px; } .intro-features small { display:none; } .shared-frame[data-module="swap"] { display:block; } .shared-frame [aria-label="Swap"] { max-width:600px; margin:0 auto; } .staking-overview { width:min(600px,100%); margin:auto; } .staking-overview .stake-summary { grid-template-columns:repeat(2,minmax(0,1fr)); } .app-footer { display:none; } }
+@media (max-width:600px) { .app-navbar,.app-stage { width:calc(100% - 24px); max-width:none; } .app-navbar { margin-top:12px; padding:10px !important; } .app-navbar > a { max-width:none; } .wallet-controls { margin-left:auto !important; } .module-nav { min-height:46px; } .swap-intro h1 { font-size:34px; margin:12px 0; } .swap-intro > p { font-size:13px; } .intro-features { grid-template-columns:1fr; gap:10px; } .intro-features > div > span { width:32px; height:32px; border-radius:10px; } .intro-features small { display:block; } .shared-frame [aria-label="Swap"],.shared-frame [aria-label="Faucet"],.stake-entry { padding:18px; } .staking-overview .stake-summary { grid-template-columns:1fr; } .shared-frame[data-module="stake"],.shared-frame[data-module="faucet"] { margin-top:18px; } }
+@media (max-width:767px) { html,body { overflow-x:visible; } .app-page { overflow-x:visible; } }
